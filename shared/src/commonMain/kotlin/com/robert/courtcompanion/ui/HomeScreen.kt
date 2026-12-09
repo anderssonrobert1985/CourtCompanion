@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,9 +87,14 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 10.dp)) {
-                    val sizes = GroupSizes.of(presentCount, request)
+                    val sizes = if (request.goal == Goal.HALVES) {
+                        GroupSizes.halves(presentCount, request).toList().filter { it.isNotEmpty() }
+                            .joinToString("  |  ") { it.joinToString(" · ") }
+                    } else {
+                        GroupSizes.of(presentCount, request).joinToString(" · ")
+                    }
                     Text(
-                        if (presentCount == 0) s.notEnoughPlayers else s.sizesPreview(presentCount, sizes.joinToString(" · ")),
+                        if (presentCount == 0) s.notEnoughPlayers else s.sizesPreview(presentCount, sizes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -198,7 +204,11 @@ private fun DivideCard(request: GroupRequest, players: Int, modifier: Modifier, 
                 modifier = Modifier.size(52.dp),
             ) { Icon(Icons.Default.Add, null) }
             Text(
-                if (request.sizing == Sizing.GROUP_SIZE) s.playersPerGroup(request.number) else s.groupCount(request.number),
+                when {
+                    request.sizing == Sizing.GROUP_SIZE -> s.playersPerGroup(request.number)
+                    request.goal == Goal.HALVES -> s.groupsPerHalf(request.number)
+                    else -> s.groupCount(request.number)
+                },
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -212,7 +222,9 @@ private fun DivideCard(request: GroupRequest, players: Int, modifier: Modifier, 
                 )
             }
         }
-        val uneven = request.sizing == Sizing.GROUP_SIZE && players > request.number && players % request.number != 0
+        // With two half courts, the groups are made on each half: 18 players in groups of 5 is 5 · 4 on both.
+        val step = if (request.goal == Goal.HALVES) 2 * request.number else request.number
+        val uneven = request.sizing == Sizing.GROUP_SIZE && players > step && players % step != 0
         if (uneven) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val options = listOf(Leftover.SMALLER_GROUP to s.smallerGroup, Leftover.BIGGER_GROUPS to s.biggerGroups)
@@ -240,7 +252,10 @@ private fun GoalCard(request: GroupRequest, rounds: Int, modifier: Modifier, upd
                     selected = request.goal == goal,
                     onClick = { update { it.copy(goal = goal) } },
                     shape = SegmentedButtonDefaults.itemShape(i, Goal.entries.size),
-                ) { Text(s.goalName(goal), maxLines = 1) }
+                    // Four choices on a phone: no check mark, and room for two lines.
+                    icon = {},
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) { Text(s.goalName(goal), maxLines = 2, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
             }
         }
         Text(s.goalHelp(request.goal), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

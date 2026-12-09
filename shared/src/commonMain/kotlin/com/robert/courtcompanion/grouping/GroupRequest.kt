@@ -26,19 +26,28 @@ enum class Goal {
 
     /** Just shuffle. Keep-apart pairs and new partners are still respected. */
     RANDOM,
+
+    /**
+     * Two half courts: the stronger players on one half and the rest on the other, and within each half teams of
+     * equal strength (usually two teams per half, playing each other).
+     */
+    HALVES,
 }
 
 /** One "divide the players" request, as set up on the home screen. Saved so the next practice starts from it. */
 @Serializable
 data class GroupRequest(
     val sizing: Sizing = Sizing.GROUP_SIZE,
-    /** Players per group ([Sizing.GROUP_SIZE]) or number of groups ([Sizing.GROUP_COUNT]). */
+    /**
+     * Players per group ([Sizing.GROUP_SIZE]) or number of groups ([Sizing.GROUP_COUNT]).
+     * With [Goal.HALVES], [Sizing.GROUP_COUNT] is the number of teams on each half court.
+     */
     val number: Int = 4,
     val leftover: Leftover = Leftover.SMALLER_GROUP,
     val goal: Goal = Goal.SIMILAR,
     /**
      * With [Goal.SIMILAR]: also put players of the same type together (skill still comes first).
-     * With [Goal.BALANCED]: spread the player types evenly over the groups.
+     * With [Goal.BALANCED] and [Goal.HALVES]: spread the player types evenly over the groups.
      */
     val considerTypes: Boolean = false,
     /** Avoid pairs who were already together in earlier rounds today. */

@@ -29,6 +29,7 @@ open class Strings {
     open val numberOfGroups = "Number of groups"
     open fun playersPerGroup(n: Int) = if (n == 1) "player per group" else "players per group"
     open fun groupCount(n: Int) = if (n == 1) "group" else "groups"
+    open fun groupsPerHalf(n: Int) = if (n == 1) "group per half court" else "groups per half court"
     open val smallerGroup = "One smaller group"
     open val biggerGroups = "Bigger groups"
     open fun sizesPreview(players: Int, sizes: String) = "$players players: $sizes"
@@ -37,16 +38,18 @@ open class Strings {
         Goal.SIMILAR -> "Similar level"
         Goal.BALANCED -> "Even teams"
         Goal.RANDOM -> "Random"
+        Goal.HALVES -> "Two halves"
     }
     open fun goalHelp(goal: Goal) = when (goal) {
         Goal.SIMILAR -> "Players of the same skill level play together. Good for drills."
         Goal.BALANCED -> "Every group equally strong. Good for games against each other."
         Goal.RANDOM -> "Just shuffle."
+        Goal.HALVES -> "The stronger players on one half court, the rest on the other. Even teams on each half."
     }
     open val considerTypes = "Consider player types"
     open fun considerTypesHelp(goal: Goal) = when (goal) {
         Goal.SIMILAR -> "Same types together too (skill comes first)"
-        Goal.BALANCED -> "Mix the types: e.g. one quick, one physical and one tall per team"
+        Goal.BALANCED, Goal.HALVES -> "Mix the types: e.g. one quick, one physical and one tall per team"
         Goal.RANDOM -> "Not used for random groups"
     }
     open val newPartners = "Mix partners"
@@ -63,6 +66,7 @@ open class Strings {
     open fun round(n: Int) = "Round $n"
     open fun groupName(n: Int) = "Group $n"
     open fun teamName(n: Int) = "Team $n"
+    open fun halfCourt(n: Int) = "Half court $n"
     open fun average(avg: Double) = "avg ${oneDecimal(avg, '.')}"
     open val reroll = "Re-roll"
     open val nextRound = "Next round"
@@ -138,6 +142,7 @@ object Swedish : Strings() {
     override val numberOfGroups = "Antal grupper"
     override fun playersPerGroup(n: Int) = "spelare per grupp"
     override fun groupCount(n: Int) = if (n == 1) "grupp" else "grupper"
+    override fun groupsPerHalf(n: Int) = if (n == 1) "grupp per halvplan" else "grupper per halvplan"
     override val smallerGroup = "En mindre grupp"
     override val biggerGroups = "Större grupper"
     override fun sizesPreview(players: Int, sizes: String) = "$players spelare: $sizes"
@@ -146,16 +151,18 @@ object Swedish : Strings() {
         Goal.SIMILAR -> "Lika nivå"
         Goal.BALANCED -> "Jämna lag"
         Goal.RANDOM -> "Slump"
+        Goal.HALVES -> "Två halvor"
     }
     override fun goalHelp(goal: Goal) = when (goal) {
         Goal.SIMILAR -> "Spelare på samma nivå spelar ihop. Bra för övningar."
         Goal.BALANCED -> "Alla grupper lika starka. Bra för spel mot varandra."
         Goal.RANDOM -> "Bara blanda."
+        Goal.HALVES -> "De starkare spelarna på ena halvplanen, resten på den andra. Jämna lag på varje halva."
     }
     override val considerTypes = "Ta hänsyn till spelartyper"
     override fun considerTypesHelp(goal: Goal) = when (goal) {
         Goal.SIMILAR -> "Samma typer ihop också (nivån går först)"
-        Goal.BALANCED -> "Blanda typerna: t.ex. en snabb, en fysisk och en lång per lag"
+        Goal.BALANCED, Goal.HALVES -> "Blanda typerna: t.ex. en snabb, en fysisk och en lång per lag"
         Goal.RANDOM -> "Används inte för slumpade grupper"
     }
     override val newPartners = "Blanda partners"
@@ -171,6 +178,7 @@ object Swedish : Strings() {
     override fun round(n: Int) = "Omgång $n"
     override fun groupName(n: Int) = "Grupp $n"
     override fun teamName(n: Int) = "Lag $n"
+    override fun halfCourt(n: Int) = "Halvplan $n"
     override fun average(avg: Double) = "snitt ${oneDecimal(avg, ',')}"
     override val reroll = "Slumpa om"
     override val nextRound = "Nästa omgång"

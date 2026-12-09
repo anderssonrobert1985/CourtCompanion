@@ -12,6 +12,11 @@ data class Grouping(
     val keepApartViolations: Int,
     /** Pairs who were together in an earlier round today as well. */
     val repeatedPairs: Int,
+    /**
+     * With [Goal.HALVES]: how many of [groups] (from the start) play on the first half court, the one with the
+     * stronger players. The rest play on the second. Null when the players are not split into half courts.
+     */
+    val firstHalf: Int? = null,
 ) {
     /** Player ids per group, as stored in today's history. */
     fun ids(): List<List<String>> = groups.map { g -> g.map { it.id } }
@@ -47,7 +52,52 @@ object GroupingEngine {
         random: Random = Random.Default,
         restarts: Int = 32,
     ): Grouping {
-        val sizes = GroupSizes.of(players.size, request)
+        if (request.goal == Goal.HALVES) return halves(players, request, keepApart, history, notLike, random, restarts)
+        return divide(players, GroupSizes.of(players.size, request), request, keepApart, history, notLike, random, restarts)
+    }
+
+    /**
+     * The players sorted by skill (random order within a level) and cut in two: the first half court gets the
+     * stronger ones. Each half is then divided into teams of equal strength.
+     */
+    private fun halves(
+        players: List<Player>,
+        request: GroupRequest,
+        keepApart: List<KeepApart>,
+        history: List<List<List<String>>>,
+        notLike: List<List<String>>?,
+        random: Random,
+        restarts: Int,
+    ): Grouping {
+        val (firstSizes, secondSizes) = GroupSizes.halves(players.size, request)
+        val sorted = players.shuffled(random).sortedByDescending { it.skill }
+        val split = firstSizes.sum()
+        val teams = request.copy(goal = Goal.BALANCED)
+        fun half(members: List<Player>, sizes: List<Int>): Grouping {
+            val ids = members.mapTo(HashSet()) { it.id }
+            val previous = notLike?.map { g -> g.filter { it in ids } }?.filter { it.isNotEmpty() }
+            return divide(members, sizes, teams, keepApart, history, previous, random, restarts)
+        }
+        val first = half(sorted.take(split), firstSizes)
+        val second = half(sorted.drop(split), secondSizes)
+        return Grouping(
+            groups = first.groups + second.groups,
+            keepApartViolations = first.keepApartViolations + second.keepApartViolations,
+            repeatedPairs = first.repeatedPairs + second.repeatedPairs,
+            firstHalf = first.groups.size,
+        )
+    }
+
+    private fun divide(
+        players: List<Player>,
+        sizes: List<Int>,
+        request: GroupRequest,
+        keepApart: List<KeepApart>,
+        history: List<List<List<String>>>,
+        notLike: List<List<String>>?,
+        random: Random,
+        restarts: Int,
+    ): Grouping {
         if (sizes.isEmpty()) return Grouping(emptyList(), 0, 0)
         val problem = Problem(players, request, keepApart, history)
 
@@ -150,6 +200,7 @@ object GroupingEngine {
                     }
                 }
                 Goal.RANDOM -> Unit
+                Goal.HALVES -> error("Each half court is divided as Goal.BALANCED")
             }
             return c
         }

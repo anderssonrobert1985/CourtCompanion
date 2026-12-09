@@ -11,10 +11,12 @@ private const val USAGE = """Usage: courtcompanion-cli <command>
 
 Commands:
   list                   List the players, player types and keep-apart pairs.
-  generate [--size N | --groups N] [--goal similar|balanced|random] [--types] [--bigger]
+  generate [--size N | --groups N] [--goal similar|balanced|random|halves] [--types] [--bigger]
            [--absent "Name1,Name2"] [--seed N] [-o groups.png]
                          Divide the players (all except --absent) into groups of N, or into N groups
-                         (default: groups of 4, similar level). --types also considers player types,
+                         (default: groups of 4, similar level). halves puts the stronger players on
+                         one half court and the rest on the other, with even teams on each half
+                         (--groups N is then the teams per half). --types also considers player types,
                          --bigger makes bigger groups instead of one smaller group when uneven.
                          -o also writes an image of the groups.
   export [-o file.json]  Write the player file for the Android app

@@ -33,4 +33,18 @@ class GroupSizesTest {
         assertEquals(listOf(3), sizes(3, GroupRequest(number = 4, leftover = Leftover.BIGGER_GROUPS)))
         assertEquals(listOf(3), sizes(3, GroupRequest(number = 4)))
     }
+
+    @Test
+    fun halvesHaveTheSameNumberOfGroupsAndEvenHalves() {
+        val halves = { players: Int, request: GroupRequest -> GroupSizes.halves(players, request.copy(goal = Goal.HALVES)) }
+        assertEquals(listOf(5, 5) to listOf(5, 5), halves(20, GroupRequest(number = 5)))
+        assertEquals(listOf(5, 4) to listOf(5, 4), halves(18, GroupRequest(number = 5)))
+        assertEquals(listOf(5, 5) to listOf(5, 4), halves(19, GroupRequest(number = 5)))
+        assertEquals(listOf(5, 5) to listOf(5, 4), halves(19, GroupRequest(number = 4, leftover = Leftover.BIGGER_GROUPS)))
+        // Group count is per half court.
+        assertEquals(listOf(4, 4) to listOf(4, 3), halves(15, GroupRequest(sizing = Sizing.GROUP_COUNT, number = 2)))
+        assertEquals(listOf(1) to listOf(1), halves(2, GroupRequest(sizing = Sizing.GROUP_COUNT, number = 3)))
+        assertEquals(listOf(1) to emptyList<Int>(), halves(1, GroupRequest()))
+        assertEquals(listOf(5, 4, 5, 4), sizes(18, GroupRequest(number = 5, goal = Goal.HALVES)))
+    }
 }

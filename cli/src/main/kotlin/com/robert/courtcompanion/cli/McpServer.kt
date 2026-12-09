@@ -248,7 +248,9 @@ class McpServer(
             description = "Divides the present players into groups, with the same algorithm as the app, and returns " +
                 "the groups as text and as an image. Give group_size (players per group) or group_count. Goals: " +
                 "\"similar\" puts players of similar skill together (drills), \"balanced\" makes groups of equal " +
-                "strength (teams playing each other), \"random\" just shuffles. Saved keep-apart pairs are always " +
+                "strength (teams playing each other), \"random\" just shuffles, \"halves\" puts the stronger half of " +
+                "the players on one half court and the rest on the other, with teams of equal strength on each half " +
+                "(group_count is then the number of teams per half; usually 2). Saved keep-apart pairs are always " +
                 "respected. Doesn't change anything in the app.",
             inputSchema = schema {
                 prop("group_size", "integer", "Players per group. Default 4 if neither this nor group_count is given.") { put("minimum", 1) }
@@ -257,10 +259,10 @@ class McpServer(
                     "groups of 4: 4,4,4,4,3; default) or \"bigger_groups\" (5,5,5,4).") {
                     putJsonArray("enum") { add(JsonPrimitive("smaller_group")); add(JsonPrimitive("bigger_groups")) }
                 }
-                prop("goal", "string", "similar (default), balanced or random.") {
+                prop("goal", "string", "similar (default), balanced, random or halves.") {
                     putJsonArray("enum") { Goal.entries.forEach { add(JsonPrimitive(it.name.lowercase())) } }
                 }
-                prop("consider_types", "boolean", "similar: also group the same player types together; balanced: " +
+                prop("consider_types", "boolean", "similar: also group the same player types together; balanced and halves: " +
                     "spread the player types evenly over the groups.")
                 names("absent", "Names of players who are not here. Everyone else in the database is present.")
                 names("present", "Instead of absent: exactly the players who are here.")
@@ -291,7 +293,7 @@ class McpServer(
         if (size != null && count != null) throw InputError("Give group_size or group_count, not both.")
         val goalName = string(args, "goal") ?: "similar"
         val goal = Goal.entries.find { it.name.equals(goalName, ignoreCase = true) }
-            ?: throw InputError("Unknown goal \"$goalName\". Use similar, balanced or random.")
+            ?: throw InputError("Unknown goal \"$goalName\". Use similar, balanced, random or halves.")
         val leftover = when (val l = string(args, "leftover")) {
             null, "smaller_group" -> Leftover.SMALLER_GROUP
             "bigger_groups" -> Leftover.BIGGER_GROUPS

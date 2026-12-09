@@ -19,6 +19,8 @@ divisions through the built-in MCP server and command line tool.
   - *Even teams*: every group equally strong (games against each other). With *Consider player types*, the types
     are spread over the teams (e.g. one quick, one physical and one tall per team).
   - *Random*: just shuffle.
+  - *Two halves*: the stronger players on one half court and the rest on the other, with even teams on each half
+    (usually two teams per half, playing each other). *Number of groups* then counts the groups per half court.
 - **Randomness**: among equally good divisions one is picked at random, so equal players are mixed differently
   every time.
 - **Mix partners**: pairs who were already together in earlier rounds today are avoided (can be switched off).
@@ -55,7 +57,9 @@ Packages in `shared/src/commonMain`:
 `GroupingEngine` gives every candidate division a cost: skill spread within groups (*Similar level*) or differences
 in team strength (*Even teams*), type differences or type imbalance, a large penalty per keep-apart pair in a group,
 and a smaller one per pair that was together earlier today. A local search (swapping players between groups) from
-many random and sorted starts finds good divisions, and one of the near-best is picked at random.
+many random and sorted starts finds good divisions, and one of the near-best is picked at random. *Two halves* first
+sorts the players by skill (in random order within a level) and cuts the list in two, then divides each half as
+*Even teams*.
 
 `Platform` (in `shared/src/commonMain/kotlin/com/robert/courtcompanion/Platform.kt`) is the compatibility layer. It
 provides the repository and how to hand over an exported file (share sheet on Android and in browsers that can share

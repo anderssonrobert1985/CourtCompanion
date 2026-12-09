@@ -145,8 +145,12 @@ class GroupService(
     }
 
     fun describeGrouping(grouping: Grouping, goal: Goal): String = buildString {
-        val label = if (goal == Goal.BALANCED) "Team" else "Group"
+        val label = if (goal == Goal.BALANCED || grouping.firstHalf != null) "Team" else "Group"
         grouping.groups.forEachIndexed { i, g ->
+            when (i) {
+                0 -> grouping.firstHalf?.let { appendLine("Half court 1:") }
+                grouping.firstHalf -> appendLine("Half court 2:")
+            }
             appendLine("$label ${i + 1} (${g.size} players, avg skill ${"%.1f".format(g.averageSkill())}): " +
                 g.joinToString(", ") { p -> p.name + " (" + (listOf(p.skill.toString()) + p.tags.sorted()).joinToString(", ") + ")" })
         }
