@@ -1,6 +1,7 @@
 # CourtCompanion
 
-An app for basketball coaches to divide the players at practice into groups, quickly and fairly. Keep a player
+An app for basketball coaches to divide the players at practice into groups, quickly and fairly, and to share the
+playing time in games. Keep a player
 database (skill 1–5, player types such as *Quick*, *Physical*, *Tall*, and pairs to keep apart), tick who actually
 turned up, pick how to divide them and press **Generate**. It runs on Android, as a desktop app on Linux and as a web
 app that can be added to the home screen on iPhones, all built from the same Kotlin code. Claude (or any other MCP client or script) can build the player database and try
@@ -27,6 +28,16 @@ divisions through the built-in MCP server and command line tool.
 - **Keep apart**: saved pairs (under *Players*) and one-off pairs for today never share a group, if at all possible.
 - **Results** as coloured group cards with average skill and type counts. *Re-roll* replaces the round with another
   equally good one; *Next round* keeps it and makes a new one; *Change* goes back to the request.
+- **Game mode** (the *Practice / Game* switch at the top): plans who plays when in a game of four periods, for the
+  players ticked as here. Set the players on court (4 or 5), the period length and the rotation length (how long a
+  player stays on court before being substituted). The plan shares the playing time as equally as possible, keeps
+  every lineup about equally strong (never a very weak five) with a mix of player types, and keeps stints close to
+  the rotation length. Substitution points come every half rotation and start over at each period break. Under
+  *Key moments*, pin players who must be on court at the tip-off, at the end of the game or at the start or end of
+  any period. The plan shows a timeline per player with total minutes and, per period, the substitutions at each
+  time on the game clock (counting down) with the lineup's average skill. *Player out* re-plans the rest of the game
+  from a chosen substitution point when someone is injured or fouls out (and takes it back with *Back in the game*);
+  what has been played stays as it was. The last plan is kept until a new one is made.
 - **English and Swedish**, switchable in *Settings*.
 - **Player file**: export the database as JSON and import it on another device (*Settings*). Claude can create
   this file for you; see [Using CourtCompanion from Claude](#using-courtcompanion-from-claude).
@@ -51,8 +62,9 @@ Packages in `shared/src/commonMain`:
 | --- | --- |
 | `model` | Plain data classes: `Player`, `KeepApart` and `Roster` (also the export file format). |
 | `grouping` | `GroupRequest`, `GroupSizes` (how many players per group) and `GroupingEngine`, the division algorithm. |
-| `data` | `AppRepository`, storing the roster, settings and today's session as JSON documents in a `TextStore`, and `RosterJson` for export/import. |
-| `ui` | Compose screens and view models: practice (home), result, players, settings; `Strings` holds the English and Swedish texts. |
+| `game` | `GameRequest`, `GamePlan` (segments and the lineup in each) and `GamePlanner`, the game mode algorithm. |
+| `data` | `AppRepository`, storing the roster, settings, today's session and the last game plan as JSON documents in a `TextStore`, and `RosterJson` for export/import. |
+| `ui` | Compose screens and view models: home (practice and game setup), result, game plan, players, settings; `Strings` holds the English and Swedish texts. |
 
 `GroupingEngine` gives every candidate division a cost: skill spread within groups (*Similar level*) or differences
 in team strength (*Even teams*), type differences or type imbalance, a large penalty per keep-apart pair in a group,
@@ -60,6 +72,14 @@ and a smaller one per pair that was together earlier today. A local search (swap
 many random and sorted starts finds good divisions, and one of the near-best is picked at random. *Two halves* first
 sorts the players by skill (in random order within a level) and cuts the list in two, then divides each half as
 *Even teams*.
+
+`GamePlanner` cuts each period into segments of about half the rotation length (at whole half minutes) and gives
+every segment a lineup. A plan's cost adds the sum of squared minutes per player (so the minutes are as equal as the
+segments allow, and after an injury the players who have played less get more of the rest), each lineup's distance
+from the team's average skill, each stint's distance from the rotation length (stints end at period breaks) and the
+type mix per lineup. Pinned players are always on court at their moment. Simulated annealing, which swaps two
+players' time over one or two stretches of the game, from a few starts finds a good plan. A period that doesn't
+divide into whole rotations (10 minute periods, 4 minute rotations) needs some shorter or longer stints.
 
 `Platform` (in `shared/src/commonMain/kotlin/com/robert/courtcompanion/Platform.kt`) is the compatibility layer. It
 provides the repository and how to hand over an exported file (share sheet on Android and in browsers that can share
@@ -82,6 +102,7 @@ tools:
 | `upsert_players`, `remove_players` | Add, change (by name) or remove players. |
 | `set_keep_apart` | Add or remove saved keep-apart pairs. |
 | `generate_groups` | Divides the players with the app's algorithm and returns the groups as text and an image. Changes nothing. |
+| `generate_game_plan` | Plans the playing time in a game with the app's algorithm and returns minutes per player and the substitutions per period. Changes nothing. |
 | `export_roster` | Writes the player file (default `~/Documents/CourtCompanion/courtcompanion-players.json`) to import on the phone. |
 
 Changes Claude makes show up in the desktop app. To get them onto the phone, let Claude export the player file,
@@ -131,6 +152,10 @@ courtcompanion-cli generate --size 4 --absent "Vera,Saga" -o groups.png
 
 ```bash
 courtcompanion-cli generate --groups 3 --goal balanced --types
+```
+
+```bash
+courtcompanion-cli game --court 4 --period 10 --rotation 4 --pin "Vera@tip_off" --pin "Saga@finish"
 ```
 
 ```bash

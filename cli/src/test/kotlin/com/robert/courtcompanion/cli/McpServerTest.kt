@@ -68,7 +68,7 @@ class McpServerTest {
         assertEquals("courtcompanion", init.getValue("serverInfo").jsonObject.getValue("name").jsonPrimitive.content)
         assertTrue(init.getValue("instructions").jsonPrimitive.content.contains("export_roster"))
         val tools = replies[1].result().getValue("tools").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
-        assertEquals(listOf("list_players", "upsert_players", "remove_players", "set_keep_apart", "generate_groups", "export_roster"), tools)
+        assertEquals(listOf("list_players", "upsert_players", "remove_players", "set_keep_apart", "generate_groups", "generate_game_plan", "export_roster"), tools)
         assertEquals(-32601, replies[3].getValue("error").jsonObject.getValue("code").jsonPrimitive.int)
     }
 
@@ -125,6 +125,38 @@ class McpServerTest {
         assertTrue(teams.text(), teams.text().contains("Team 2"))
         // Nothing in the app's history changes.
         assertEquals(0, service.repository.session.value.rounds.size)
+    }
+
+    @Test
+    fun gamePlanSharesMinutesAndHonoursPins() {
+        callOne("upsert_players", team)
+        val reply = callOne(
+            "generate_game_plan",
+            """{"court_size":4,"period_minutes":8,"rotation_minutes":4,"absent":["Ida"],"seed":5,
+               "pins":[{"player":"Hanna","moment":"tip_off"},{"player":"Anna","moment":"finish"}]}""".replace(Regex("\\s+"), " "),
+        )
+        val text = reply.text()
+        assertEquals(text, false, reply.isError())
+        assertTrue(text, text.startsWith("8 players, 4 on court, 4 periods of 8 min"))
+        // 128 court minutes over 8 players: 16 each.
+        assertEquals(text, 8, Regex("""\b16:00\b""").findAll(text.lineSequence().elementAt(1)).count())
+        assertTrue(text, text.lineSequence().first { it.contains("Start") }.contains("Hanna"))
+        assertTrue(text, text.lines().last().substringAfter("on court:").contains("Anna"))
+        assertTrue(!text.contains("Ida"))
+        assertEquals(null, service.repository.gamePlan.value)
+
+        val bad = callOne("generate_game_plan", """{"pins":[{"player":"Anna","moment":"halftime"}]}""")
+        assertEquals(true, bad.isError())
+        assertTrue(bad.text(), bad.text().contains("Unknown moment"))
+    }
+
+    @Test
+    fun momentsParse() {
+        assertEquals(com.robert.courtcompanion.game.Moment.TIP_OFF, GroupService.moment("Tip-off"))
+        assertEquals(com.robert.courtcompanion.game.Moment.FINISH, GroupService.moment("finish"))
+        assertEquals(com.robert.courtcompanion.game.Moment(2, end = false), GroupService.moment("p2_start"))
+        assertEquals(com.robert.courtcompanion.game.Moment(3, end = true), GroupService.moment("period 3 end"))
+        assertEquals(com.robert.courtcompanion.game.Moment(1, end = true), GroupService.moment("Q1 end"))
     }
 
     @Test

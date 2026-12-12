@@ -1,6 +1,7 @@
 package com.robert.courtcompanion.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.robert.courtcompanion.game.Moment
 import com.robert.courtcompanion.grouping.Goal
 import com.robert.courtcompanion.model.Language
 
@@ -73,6 +74,46 @@ open class Strings {
     open val newRequest = "Change"
     open fun keepApartBroken(n: Int) = "$n keep-apart pair${if (n == 1) "" else "s"} could not be separated."
     open fun repeated(n: Int) = "$n pair${if (n == 1) " was" else "s were"} together earlier today too."
+
+    // Game
+    open val practice = "Practice"
+    open val game = "Game"
+    open val gameSetup = "Game"
+    open val onCourt = "On court"
+    open val periodLength = "Period length"
+    open val rotationLength = "Rotation"
+    open val rotationHelp = "How long each player stays on court before being substituted"
+    open fun minutes(n: Int) = "min"
+    open fun subPoints(every: String) = "Substitution points every $every, half a rotation"
+    open val keyMoments = "Key moments"
+    open val keyMomentsHelp = "Players who must be on court, e.g. to take the tip-off or to finish the game"
+    open fun momentName(moment: Moment) = when (moment) {
+        Moment.TIP_OFF -> "Tip-off"
+        Moment.FINISH -> "End of game"
+        else -> "${if (moment.end) "End" else "Start"} of period ${moment.period}"
+    }
+    open val moreMoments = "More moments"
+    open val fewerMoments = "Fewer moments"
+    open val nobody = "Anyone"
+    open fun pickForMoment(moment: String, max: Int) = "$moment: pick up to $max players"
+    open fun gamePreview(players: Int, each: String) = "$players players, about $each each"
+    open val makePlan = "Make plan"
+    open val openPlan = "Open the last plan"
+    open val gamePlan = "Game plan"
+    open fun periodShort(n: Int) = "Q$n"
+    open fun periodLong(n: Int) = "Period $n"
+    open val minutesTotal = "Min"
+    open val start = "Start"
+    open val playersIn = "In"
+    open val playersOut = "Out"
+    open val playerOut = "Player out"
+    open val playerOutTitle = "Injured or fouled out?"
+    open val whoIsOut = "Who can't play?"
+    open val fromWhen = "From when?"
+    open val backInGame = "Back in the game"
+    open val replan = "Re-plan"
+    open fun outFrom(names: String) = "Out: $names. The rest of the game is re-planned."
+    open fun planPlayers(players: Int, court: Int) = "$players players, $court on court"
 
     // Players
     open fun playersTitle(n: Int) = "Players ($n)"
@@ -185,6 +226,44 @@ object Swedish : Strings() {
     override val newRequest = "Ändra"
     override fun keepApartBroken(n: Int) = "$n par som ska hållas isär gick inte att skilja åt."
     override fun repeated(n: Int) = "$n par var tillsammans tidigare i dag också."
+
+    override val practice = "Träning"
+    override val game = "Match"
+    override val gameSetup = "Match"
+    override val onCourt = "På planen"
+    override val periodLength = "Periodlängd"
+    override val rotationLength = "Rotation"
+    override val rotationHelp = "Hur länge varje spelare är inne innan byte"
+    override fun subPoints(every: String) = "Bytespunkter var $every, en halv rotation"
+    override val keyMoments = "Viktiga lägen"
+    override val keyMomentsHelp = "Spelare som ska vara på planen, t.ex. för att hoppa upp eller avsluta matchen"
+    override fun momentName(moment: Moment) = when (moment) {
+        Moment.TIP_OFF -> "Uppkast"
+        Moment.FINISH -> "Matchens slut"
+        else -> "${if (moment.end) "Slutet" else "Början"} av period ${moment.period}"
+    }
+    override val moreMoments = "Fler lägen"
+    override val fewerMoments = "Färre lägen"
+    override val nobody = "Vem som helst"
+    override fun pickForMoment(moment: String, max: Int) = "$moment: välj upp till $max spelare"
+    override fun gamePreview(players: Int, each: String) = "$players spelare, ungefär $each var"
+    override val makePlan = "Gör schema"
+    override val openPlan = "Öppna senaste schemat"
+    override val gamePlan = "Matchschema"
+    override fun periodShort(n: Int) = "P$n"
+    override fun periodLong(n: Int) = "Period $n"
+    override val minutesTotal = "Min"
+    override val start = "Start"
+    override val playersIn = "In"
+    override val playersOut = "Ut"
+    override val playerOut = "Spelare ut"
+    override val playerOutTitle = "Skadad eller utvisad?"
+    override val whoIsOut = "Vem kan inte spela?"
+    override val fromWhen = "Från när?"
+    override val backInGame = "Tillbaka i matchen"
+    override val replan = "Planera om"
+    override fun outFrom(names: String) = "Ute: $names. Resten av matchen är omplanerad."
+    override fun planPlayers(players: Int, court: Int) = "$players spelare, $court på planen"
 
     override fun playersTitle(n: Int) = "Spelare ($n)"
     override val newPlayer = "Ny spelare"

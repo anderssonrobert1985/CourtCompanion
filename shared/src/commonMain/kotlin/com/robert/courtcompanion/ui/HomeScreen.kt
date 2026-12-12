@@ -52,16 +52,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.robert.courtcompanion.data.Mode
 import com.robert.courtcompanion.grouping.Goal
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.grouping.GroupSizes
 import com.robert.courtcompanion.grouping.Leftover
 import com.robert.courtcompanion.grouping.Sizing
 
-/** The practice screen: who's here, how to divide them, and the big Generate button. */
+/**
+ * The home screen: who's here, and either how to divide them at practice (with the big Generate button) or how to
+ * share the playing time in a game (with Make plan).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(
+    vm: PracticeViewModel,
+    game: GameViewModel,
+    onGenerated: () -> Unit,
+    onPlanned: () -> Unit,
+    onPlayers: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val s = LocalStrings.current
     val roster by vm.roster.collectAsState()
     val session by vm.session.collectAsState()
@@ -84,7 +95,11 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
                 },
             )
         },
-        bottomBar = {
+        bottomBar = bottom@{
+            if (settings.mode == Mode.GAME) {
+                GameBottomBar(game, presentCount, onPlanned)
+                return@bottom
+            }
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 10.dp)) {
                     val sizes = if (request.goal == Goal.HALVES) {
@@ -115,6 +130,16 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val column = Modifier.widthIn(max = 720.dp)
+            SingleChoiceSegmentedButtonRow(column.fillMaxWidth()) {
+                val options = listOf(Mode.PRACTICE to s.practice, Mode.GAME to s.game)
+                options.forEachIndexed { i, (mode, label) ->
+                    SegmentedButton(
+                        selected = settings.mode == mode,
+                        onClick = { game.setMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    ) { Text(label) }
+                }
+            }
             if (roster.players.isEmpty()) {
                 SectionCard(s.players, column) {
                     Text(s.noPlayersYet)
@@ -123,9 +148,13 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
             } else {
                 AttendanceCard(vm, column)
             }
-            DivideCard(request, presentCount, column) { change -> vm.updateRequest(change) }
-            GoalCard(request, session.rounds.size, column) { change -> vm.updateRequest(change) }
-            KeepApartTodayCard(vm, column)
+            if (settings.mode == Mode.GAME) {
+                GameSetupCards(game, column)
+            } else {
+                DivideCard(request, presentCount, column) { change -> vm.updateRequest(change) }
+                GoalCard(request, session.rounds.size, column) { change -> vm.updateRequest(change) }
+                KeepApartTodayCard(vm, column)
+            }
         }
     }
 }

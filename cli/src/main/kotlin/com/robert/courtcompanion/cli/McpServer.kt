@@ -1,5 +1,6 @@
 package com.robert.courtcompanion.cli
 
+import com.robert.courtcompanion.game.GameRequest
 import com.robert.courtcompanion.grouping.Goal
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.grouping.Leftover
@@ -272,6 +273,40 @@ class McpServer(
             readOnly = true,
         ) { args -> generate(args) },
         Tool(
+            name = "generate_game_plan",
+            title = "Plan playing time in a game",
+            description = "Plans who plays when in a game of 4 periods, with the same algorithm as the app's game mode: " +
+                "playing time shared as equally as possible, every lineup about equally strong (never a very weak one) " +
+                "with a mix of player types, and each player staying on court about rotation_minutes at a time. " +
+                "Substitution points are every half rotation, starting over at each period break. Players can be pinned " +
+                "to key moments (e.g. the tip-off or the finish). Returns minutes per player and the substitutions per " +
+                "period, with times as the game clock counting down. Doesn't change anything in the app.",
+            inputSchema = schema {
+                prop("court_size", "integer", "Players on court per team (default 4; 5 for full games).") {
+                    put("minimum", 1)
+                    put("maximum", 5)
+                }
+                prop("period_minutes", "integer", "Length of each period in minutes (default 10).") { put("minimum", 1) }
+                prop("rotation_minutes", "integer", "How long each player should stay on court before being substituted (default 4).") {
+                    put("minimum", 1)
+                }
+                prop("pins", "array", "Players who must be on court at a key moment.") {
+                    putJsonObject("items") {
+                        put("type", "object")
+                        putJsonArray("required") { add(JsonPrimitive("player")); add(JsonPrimitive("moment")) }
+                        putJsonObject("properties") {
+                            prop("player", "string", "The player's name.")
+                            prop("moment", "string", "tip_off, finish, or a period's start or end: p1_end, p2_start, ... p4_start.")
+                        }
+                    }
+                }
+                names("absent", "Names of players who are not playing. Everyone else in the database plays.")
+                names("present", "Instead of absent: exactly the players in the game.")
+                prop("seed", "integer", "Random seed, for a repeatable result.")
+            },
+            readOnly = true,
+        ) { args -> planGame(args) },
+        Tool(
             name = "export_roster",
             title = "Export the player file",
             description = "Writes the player database as a JSON file that the CourtCompanion Android app imports " +
@@ -318,6 +353,29 @@ class McpServer(
             text = "${players.size} players present.\n" + service.describeGrouping(grouping, goal),
             png = service.image(grouping, goal),
         )
+    }
+
+    private fun planGame(args: JsonObject): JsonObject {
+        val defaults = GameRequest()
+        val request = GameRequest(
+            courtSize = int(args, "court_size") ?: defaults.courtSize,
+            periodMinutes = int(args, "period_minutes") ?: defaults.periodMinutes,
+            rotationMinutes = int(args, "rotation_minutes") ?: defaults.rotationMinutes,
+        )
+        val pins = array(args["pins"])?.map { item ->
+            val obj = item as? JsonObject ?: throw InputError("Each pin must be an object with a player and a moment.")
+            val player = string(obj, "player") ?: throw InputError("Each pin needs a player.")
+            val moment = string(obj, "moment") ?: throw InputError("Each pin needs a moment.")
+            player to GroupService.moment(moment)
+        }.orEmpty()
+        val plan = service.planGame(
+            request = request,
+            absent = strings(args["absent"]),
+            present = args["present"]?.let { strings(it) }?.takeIf { it.isNotEmpty() },
+            pins = pins,
+            seed = (args["seed"] as? JsonPrimitive)?.longOrNull,
+        )
+        return textResult(service.describeGamePlan(plan))
     }
 
     private fun string(args: JsonObject, name: String) = (args[name] as? JsonPrimitive)?.contentOrNull
@@ -396,7 +454,9 @@ class McpServer(
             upsert_players with all players at once (ask the coach for skill levels and types if not given), and
             set_keep_apart for players who shouldn't be grouped together. Then call export_roster and tell the coach
             the file path, so they can send it to their phone and import it in the Android app. To try a division,
-            call generate_groups (it changes nothing) and show the result.
+            call generate_groups (it changes nothing) and show the result. For a game, generate_game_plan shares the
+            playing time equally with evenly strong lineups (ask for period length, rotation length and who must be
+            on court at the tip-off or finish, if anyone).
         """.trimIndent()
     }
 }

@@ -1,5 +1,7 @@
 package com.robert.courtcompanion.data
 
+import com.robert.courtcompanion.game.GamePlan
+import com.robert.courtcompanion.game.GameRequest
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.model.KeepApart
 import com.robert.courtcompanion.model.Language
@@ -18,12 +20,19 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 
+/** What the home screen sets up: groups at practice, or playing time in a game. */
+@Serializable
+enum class Mode { PRACTICE, GAME }
+
 /** App preferences, kept across practices. */
 @Serializable
 data class AppSettings(
     val language: Language = Language.EN,
     /** The last request, so the next practice starts from it. */
     val request: GroupRequest = GroupRequest(),
+    val mode: Mode = Mode.PRACTICE,
+    /** The last game setup, so the next game starts from it. */
+    val game: GameRequest = GameRequest(),
 )
 
 /** Today's practice: who is missing, one-off keep-apart pairs and the rounds generated so far. Reset every day. */
@@ -61,6 +70,7 @@ class AppRepository(private val store: TextStore, private val today: () -> Local
     private val rosterFile = "roster.json"
     private val settingsFile = "settings.json"
     private val sessionFile = "session.json"
+    private val gameFile = "game.json"
 
     private val _roster = MutableStateFlow(read(rosterFile, Roster.serializer())?.let(RosterJson::normalize) ?: Roster())
     val roster: StateFlow<Roster> = _roster.asStateFlow()
@@ -72,6 +82,16 @@ class AppRepository(private val store: TextStore, private val today: () -> Local
         read(sessionFile, PracticeSession.serializer())?.takeIf { it.date == today().toString() } ?: PracticeSession(today().toString()),
     )
     val session: StateFlow<PracticeSession> = _session.asStateFlow()
+
+    private val _gamePlan = MutableStateFlow(read(gameFile, GamePlan.serializer()))
+
+    /** The last game plan, kept (unlike the practice session) until a new one is made, so it survives restarts. */
+    val gamePlan: StateFlow<GamePlan?> = _gamePlan.asStateFlow()
+
+    fun saveGamePlan(plan: GamePlan): Unit = locked(this) {
+        write(gameFile, GamePlan.serializer(), plan)
+        _gamePlan.value = plan
+    }
 
     fun updateRoster(change: (Roster) -> Roster): Unit = locked(this) {
         val next = RosterJson.normalize(change(_roster.value))
