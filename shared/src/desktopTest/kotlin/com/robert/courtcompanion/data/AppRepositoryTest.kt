@@ -26,15 +26,17 @@ class AppRepositoryTest {
         val day = LocalDate(2026, 11, 16)
         val repo = AppRepository(dir) { day }
         repo.updateRoster { it.copy(players = listOf(Player(id = "a", name = "Anna", skill = 4))) }
-        repo.updateSession { it.copy(absent = setOf("a")) }
+        repo.updateSession { it.copy(absent = setOf("a"), guests = listOf(Player(id = "g", name = "Guest"))) }
 
         val again = AppRepository(dir) { day }
         assertEquals("Anna", again.roster.value.players.single().name)
         assertEquals(setOf("a"), again.session.value.absent)
+        assertEquals("Guest", again.session.value.guests.single().name)
 
         // The next day starts a fresh session but keeps the roster.
         val tomorrow = AppRepository(dir) { day.plus(1, DateTimeUnit.DAY) }
         assertEquals(emptySet<String>(), tomorrow.session.value.absent)
+        assertEquals(emptyList<Player>(), tomorrow.session.value.guests)
         assertEquals(1, tomorrow.roster.value.players.size)
     }
 

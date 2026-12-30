@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -58,7 +57,7 @@ fun ResultScreen(vm: PracticeViewModel, onBack: () -> Unit) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val teams = settings.request.goal == Goal.BALANCED
+    val teams = settings.request.goal == Goal.BALANCED || grouping.firstHalf != null
 
     Scaffold(
         topBar = {
@@ -104,8 +103,19 @@ fun ResultScreen(vm: PracticeViewModel, onBack: () -> Unit) {
                     Text(notes.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            itemsIndexed(grouping.groups) { i, group ->
-                GroupCard(if (teams) s.teamName(i + 1) else s.groupName(i + 1), groupColor(i), group)
+            // With two half courts, a heading above each half's teams.
+            val halves = grouping.firstHalf?.let { split -> listOf(0 until split, split until grouping.groups.size) }
+                ?: listOf(grouping.groups.indices)
+            halves.forEachIndexed { h, range ->
+                if (grouping.firstHalf != null && !range.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(s.halfCourt(h + 1), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                }
+                items(range.count()) { k ->
+                    val i = range.first + k
+                    GroupCard(if (teams) s.teamName(i + 1) else s.groupName(i + 1), groupColor(i), grouping.groups[i])
+                }
             }
         }
     }

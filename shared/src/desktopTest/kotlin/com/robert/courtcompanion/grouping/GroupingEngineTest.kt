@@ -112,4 +112,36 @@ class GroupingEngineTest {
         val spread = g.groups.filter { it.size == 2 }.sumOf { abs(it[0].skill - it[1].skill) }
         assertEquals(0, spread)
     }
+
+    @Test
+    fun halvesPutTheStrongerPlayersOnTheFirstHalfAndEvenTeamsOnEach() {
+        val request = GroupRequest(sizing = Sizing.GROUP_COUNT, number = 2, goal = Goal.HALVES)
+        for (seed in 1..5) {
+            val g = GroupingEngine.generate(players.take(16), request, random = Random(seed))
+            assertEquals(2, g.firstHalf)
+            assertEquals(listOf(4, 4, 4, 4), g.groups.map { it.size })
+            assertEquals(players.take(16).map { it.id }.sorted(), g.allIds().sorted())
+            val first = g.groups.take(2).flatten()
+            val second = g.groups.drop(2).flatten()
+            assertTrue("$first / $second", first.minOf { it.skill } >= second.maxOf { it.skill })
+            for (half in listOf(g.groups.take(2), g.groups.drop(2))) {
+                val totals = half.map { team -> team.sumOf { it.skill } }
+                assertEquals("Totals $totals", totals[0], totals[1])
+            }
+        }
+    }
+
+    @Test
+    fun halvesPickAtRandomAmongEqualPlayersAtTheSplit() {
+        // 19 players, halves of 10 and 9: the skill 3 players straddle the split, so who plays up varies.
+        val request = GroupRequest(sizing = Sizing.GROUP_COUNT, number = 2, goal = Goal.HALVES)
+        val firstHalves = (1..10).map { seed ->
+            val g = GroupingEngine.generate(players, request, random = Random(seed))
+            val first = g.groups.take(g.firstHalf!!).flatten()
+            assertEquals(10, first.size)
+            assertTrue(first.minOf { it.skill } >= g.groups.drop(g.firstHalf!!).flatten().maxOf { it.skill })
+            first.map { it.id }.toSet()
+        }.toSet()
+        assertTrue(firstHalves.size > 1)
+    }
 }

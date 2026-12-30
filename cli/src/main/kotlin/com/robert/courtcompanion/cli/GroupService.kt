@@ -3,6 +3,14 @@ package com.robert.courtcompanion.cli
 import com.robert.courtcompanion.DesktopPlatform
 import com.robert.courtcompanion.data.AppRepository
 import com.robert.courtcompanion.data.RosterJson
+import com.robert.courtcompanion.game.GamePlan
+import com.robert.courtcompanion.game.GamePlanner
+import com.robert.courtcompanion.game.GameRequest
+import com.robert.courtcompanion.game.Moment
+import com.robert.courtcompanion.game.PERIODS
+import com.robert.courtcompanion.game.Pin
+import com.robert.courtcompanion.game.clock
+import com.robert.courtcompanion.game.substitutions
 import com.robert.courtcompanion.grouping.Goal
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.grouping.Grouping
@@ -83,6 +91,61 @@ class GroupService(
         return "Keep-apart pairs: " + describePairs(roster()).ifEmpty { "none" }
     }
 
+    /**
+     * Plans the playing time in a game for the present players; [pins] are players (by name) who must be on court at
+     * a moment. Doesn't change the plan stored in the app.
+     */
+    fun planGame(
+        request: GameRequest,
+        absent: List<String> = emptyList(),
+        present: List<String>? = null,
+        pins: List<Pair<String, Moment>> = emptyList(),
+        seed: Long? = null,
+    ): GamePlan {
+        if (request.courtSize !in 1..5) throw InputError("Players on court must be 1-5, not ${request.courtSize}.")
+        if (request.periodMinutes !in 1..20) throw InputError("Period length must be 1-20 minutes, not ${request.periodMinutes}.")
+        if (request.rotationMinutes !in 1..request.periodMinutes) {
+            throw InputError("Rotation length must be 1-${request.periodMinutes} minutes (at most a period), not ${request.rotationMinutes}.")
+        }
+        val roster = roster()
+        val players = presentPlayers(roster, absent, present)
+        val pinList = pins.map { (name, moment) ->
+            val p = player(roster, name)
+            if (players.none { it.id == p.id }) throw InputError("${p.name} is pinned to a moment but isn't present.")
+            Pin(p.id, moment)
+        }
+        for ((moment, group) in pinList.groupBy { it.moment }) {
+            if (group.size > request.courtSize) throw InputError("More than ${request.courtSize} players pinned to $moment.")
+        }
+        return GamePlanner.plan(players, request.copy(pins = pinList), seed?.let(::Random) ?: Random.Default)
+    }
+
+    fun describeGamePlan(plan: GamePlan): String = buildString {
+        val r = roster()
+        fun name(id: String) = r.player(id)?.name ?: id
+        val periodSeconds = plan.request.periodMinutes * 60
+        appendLine("${plan.playerIds.size} players, ${plan.request.courtSize} on court, $PERIODS periods of " +
+            "${plan.request.periodMinutes} min, rotation ${plan.request.rotationMinutes} min. Times are the game clock (counting down).")
+        appendLine("Minutes per player: " + plan.playerIds.sortedByDescending { plan.secondsPlayed(it) }
+            .joinToString(", ") { "${name(it)} ${clock(plan.secondsPlayed(it))}" })
+        val subs = plan.substitutions().associateBy { it.segment }
+        for (period in 1..PERIODS) {
+            appendLine("Period $period:")
+            for (seg in plan.periodSegments(period)) {
+                val lineup = plan.lineups[seg]
+                val avg = lineup.mapNotNull { r.player(it)?.skill }.average()
+                val time = clock(periodSeconds - plan.segments[seg].startSecond)
+                val sub = subs[seg]
+                val change = when {
+                    seg == 0 -> "Start"
+                    sub == null -> if (seg == plan.periodSegments(period).first()) "Same players" else continue
+                    else -> "In: ${sub.playersIn.joinToString(", ") { name(it) }}; out: ${sub.playersOut.joinToString(", ") { name(it) }}"
+                }
+                appendLine("  $time  $change → on court: ${lineup.joinToString(", ") { name(it) }} (avg skill ${"%.1f".format(avg)})")
+            }
+        }
+    }.trimEnd()
+
     /** Divides the present players. Doesn't change the app's history of today's rounds. */
     fun generate(
         request: GroupRequest,
@@ -92,14 +155,7 @@ class GroupService(
         seed: Long? = null,
     ): Pair<List<Player>, Grouping> {
         val roster = roster()
-        if (roster.players.isEmpty()) throw InputError("The roster is empty. Add players first.")
-        val players = if (present != null) {
-            present.map { player(roster, it) }.distinctBy { it.id }
-        } else {
-            val missing = absent.map { player(roster, it).id }.toSet()
-            roster.players.filter { it.id !in missing }
-        }
-        if (players.isEmpty()) throw InputError("Nobody is present.")
+        val players = presentPlayers(roster, absent, present)
         val extra = extraKeepApart.map { (a, b) -> KeepApart(player(roster, a).id, player(roster, b).id) }
         val grouping = GroupingEngine.generate(
             players = players,
@@ -145,8 +201,12 @@ class GroupService(
     }
 
     fun describeGrouping(grouping: Grouping, goal: Goal): String = buildString {
-        val label = if (goal == Goal.BALANCED) "Team" else "Group"
+        val label = if (goal == Goal.BALANCED || grouping.firstHalf != null) "Team" else "Group"
         grouping.groups.forEachIndexed { i, g ->
+            when (i) {
+                0 -> grouping.firstHalf?.let { appendLine("Half court 1:") }
+                grouping.firstHalf -> appendLine("Half court 2:")
+            }
             appendLine("$label ${i + 1} (${g.size} players, avg skill ${"%.1f".format(g.averageSkill())}): " +
                 g.joinToString(", ") { p -> p.name + " (" + (listOf(p.skill.toString()) + p.tags.sorted()).joinToString(", ") + ")" })
         }
@@ -155,6 +215,18 @@ class GroupService(
 
     fun image(grouping: Grouping, goal: Goal): ByteArray = GroupImage.render(grouping, goal)
 
+    private fun presentPlayers(roster: Roster, absent: List<String>, present: List<String>?): List<Player> {
+        if (roster.players.isEmpty()) throw InputError("The roster is empty. Add players first.")
+        val players = if (present != null) {
+            present.map { player(roster, it) }.distinctBy { it.id }
+        } else {
+            val missing = absent.map { player(roster, it).id }.toSet()
+            roster.players.filter { it.id !in missing }
+        }
+        if (players.isEmpty()) throw InputError("Nobody is present.")
+        return players
+    }
+
     private fun describePairs(r: Roster) = r.keepApart.joinToString(", ") { "${r.player(it.a)?.name} ↔ ${r.player(it.b)?.name}" }
 
     private fun player(roster: Roster, name: String): Player =
@@ -162,6 +234,21 @@ class GroupService(
             ?: throw InputError("No player called \"$name\". Players: ${roster.players.joinToString(", ") { it.name }}.")
 
     companion object {
+        /**
+         * A key moment from text: "tip_off" (or "start"), "finish" (or "end"), or a period's start or end such as
+         * "p2_start", "q3_end" or "period 4 end".
+         */
+        fun moment(text: String): Moment {
+            val t = text.trim().lowercase()
+            when (t.replace(Regex("[ _-]"), "")) {
+                "tipoff", "start", "gamestart" -> return Moment.TIP_OFF
+                "finish", "end", "gameend" -> return Moment.FINISH
+            }
+            val match = Regex("""^(?:p|q|period)?\s*[_ -]?([1-$PERIODS])\s*[_ -]?(start|end)$""").find(t)
+                ?: throw InputError("Unknown moment \"$text\". Use tip_off, finish, or e.g. p2_start, p3_end.")
+            return Moment(match.groupValues[1].toInt(), end = match.groupValues[2] == "end")
+        }
+
         /** The desktop app's database, and ~/Documents/CourtCompanion for exports. */
         fun default(): GroupService {
             val home = File(System.getProperty("user.home"))

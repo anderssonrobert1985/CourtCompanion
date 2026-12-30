@@ -1,9 +1,11 @@
 package com.robert.courtcompanion.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
@@ -48,25 +52,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.robert.courtcompanion.data.Mode
 import com.robert.courtcompanion.grouping.Goal
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.grouping.GroupSizes
 import com.robert.courtcompanion.grouping.Leftover
 import com.robert.courtcompanion.grouping.Sizing
+import com.robert.courtcompanion.model.Player
 
-/** The practice screen: who's here, how to divide them, and the big Generate button. */
+/**
+ * The home screen: who's here, and either how to divide them at practice (with the big Generate button) or how to
+ * share the playing time in a game (with Make plan).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(
+    vm: PracticeViewModel,
+    game: GameViewModel,
+    onGenerated: () -> Unit,
+    onPlanned: () -> Unit,
+    onPlayers: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val s = LocalStrings.current
     val roster by vm.roster.collectAsState()
     val session by vm.session.collectAsState()
     val settings by vm.settings.collectAsState()
     val request = settings.request
-    val presentCount = roster.players.count { it.id !in session.absent }
+    val presentCount = session.present(roster).size
+
+    // The app may have been left open since the last practice: don't show that day's attendance and guests.
+    LifecycleResumeEffect(vm) {
+        vm.repository.refreshDay()
+        onPauseOrDispose {}
+    }
 
     Scaffold(
         topBar = {
@@ -83,12 +107,21 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
                 },
             )
         },
-        bottomBar = {
+        bottomBar = bottom@{
+            if (settings.mode == Mode.GAME) {
+                GameBottomBar(game, presentCount, onPlanned)
+                return@bottom
+            }
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 10.dp)) {
-                    val sizes = GroupSizes.of(presentCount, request)
+                    val sizes = if (request.goal == Goal.HALVES) {
+                        GroupSizes.halves(presentCount, request).toList().filter { it.isNotEmpty() }
+                            .joinToString("  |  ") { it.joinToString(" · ") }
+                    } else {
+                        GroupSizes.of(presentCount, request).joinToString(" · ")
+                    }
                     Text(
-                        if (presentCount == 0) s.notEnoughPlayers else s.sizesPreview(presentCount, sizes.joinToString(" · ")),
+                        if (presentCount == 0) s.notEnoughPlayers else s.sizesPreview(presentCount, sizes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -109,7 +142,17 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val column = Modifier.widthIn(max = 720.dp)
-            if (roster.players.isEmpty()) {
+            SingleChoiceSegmentedButtonRow(column.fillMaxWidth()) {
+                val options = listOf(Mode.PRACTICE to s.practice, Mode.GAME to s.game)
+                options.forEachIndexed { i, (mode, label) ->
+                    SegmentedButton(
+                        selected = settings.mode == mode,
+                        onClick = { game.setMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    ) { Text(label) }
+                }
+            }
+            if (session.everyone(roster).isEmpty()) {
                 SectionCard(s.players, column) {
                     Text(s.noPlayersYet)
                     Button(onClick = onPlayers) { Text(s.addPlayers) }
@@ -117,9 +160,13 @@ fun HomeScreen(vm: PracticeViewModel, onGenerated: () -> Unit, onPlayers: () -> 
             } else {
                 AttendanceCard(vm, column)
             }
-            DivideCard(request, presentCount, column) { change -> vm.updateRequest(change) }
-            GoalCard(request, session.rounds.size, column) { change -> vm.updateRequest(change) }
-            KeepApartTodayCard(vm, column)
+            if (settings.mode == Mode.GAME) {
+                GameSetupCards(game, column)
+            } else {
+                DivideCard(request, presentCount, column) { change -> vm.updateRequest(change) }
+                GoalCard(request, session.rounds.size, column) { change -> vm.updateRequest(change) }
+                KeepApartTodayCard(vm, column)
+            }
         }
     }
 }
@@ -131,9 +178,10 @@ private fun AttendanceCard(vm: PracticeViewModel, modifier: Modifier) {
     val roster by vm.roster.collectAsState()
     val session by vm.session.collectAsState()
     var expanded by rememberSaveable { mutableStateOf(true) }
-    val present = roster.players.count { it.id !in session.absent }
+    var editingGuest by remember { mutableStateOf<Player?>(null) }
+    val everyone = session.everyone(roster)
     SectionCard(
-        s.present(present, roster.players.size),
+        s.present(session.present(roster).size, everyone.size),
         modifier,
         trailing = {
             if (expanded) {
@@ -154,14 +202,45 @@ private fun AttendanceCard(vm: PracticeViewModel, modifier: Modifier) {
                         label = { Text(p.name) },
                     )
                 }
+                for (guest in session.guests) {
+                    FilterChip(
+                        selected = guest.id !in session.absent,
+                        onClick = { vm.togglePresent(guest.id) },
+                        label = { Text(guest.name) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Edit,
+                                s.editGuest,
+                                Modifier.clip(CircleShape).clickable { editingGuest = guest }.padding(4.dp).size(18.dp),
+                            )
+                        },
+                    )
+                }
+            }
+            TextButton(onClick = { editingGuest = Player(name = "") }) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Text(" " + s.addGuest)
             }
         } else {
-            val missing = roster.players.filter { it.id in session.absent }.map { it.name }
+            val missing = everyone.filter { it.id in session.absent }.map { it.name }
             Text(
                 if (missing.isEmpty()) s.everyoneHere else s.missing(missing.sorted().joinToString(", ")),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+    editingGuest?.let { guest ->
+        val isNew = session.guests.none { it.id == guest.id }
+        PlayerDialog(
+            title = if (isNew) s.addGuest else s.editGuest,
+            help = s.guestHelp,
+            player = guest,
+            isNew = isNew,
+            tags = roster.tags,
+            onSave = vm::saveGuest,
+            onDelete = { vm.removeGuest(guest.id) },
+            onDismiss = { editingGuest = null },
+        )
     }
 }
 
@@ -198,7 +277,11 @@ private fun DivideCard(request: GroupRequest, players: Int, modifier: Modifier, 
                 modifier = Modifier.size(52.dp),
             ) { Icon(Icons.Default.Add, null) }
             Text(
-                if (request.sizing == Sizing.GROUP_SIZE) s.playersPerGroup(request.number) else s.groupCount(request.number),
+                when {
+                    request.sizing == Sizing.GROUP_SIZE -> s.playersPerGroup(request.number)
+                    request.goal == Goal.HALVES -> s.groupsPerHalf(request.number)
+                    else -> s.groupCount(request.number)
+                },
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -212,7 +295,9 @@ private fun DivideCard(request: GroupRequest, players: Int, modifier: Modifier, 
                 )
             }
         }
-        val uneven = request.sizing == Sizing.GROUP_SIZE && players > request.number && players % request.number != 0
+        // With two half courts, the groups are made on each half: 18 players in groups of 5 is 5 · 4 on both.
+        val step = if (request.goal == Goal.HALVES) 2 * request.number else request.number
+        val uneven = request.sizing == Sizing.GROUP_SIZE && players > step && players % step != 0
         if (uneven) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val options = listOf(Leftover.SMALLER_GROUP to s.smallerGroup, Leftover.BIGGER_GROUPS to s.biggerGroups)
@@ -240,7 +325,10 @@ private fun GoalCard(request: GroupRequest, rounds: Int, modifier: Modifier, upd
                     selected = request.goal == goal,
                     onClick = { update { it.copy(goal = goal) } },
                     shape = SegmentedButtonDefaults.itemShape(i, Goal.entries.size),
-                ) { Text(s.goalName(goal), maxLines = 1) }
+                    // Four choices on a phone: no check mark, and room for two lines.
+                    icon = {},
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) { Text(s.goalName(goal), maxLines = 2, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge) }
             }
         }
         Text(s.goalHelp(request.goal), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -274,16 +362,17 @@ private fun KeepApartTodayCard(vm: PracticeViewModel, modifier: Modifier) {
     val roster by vm.roster.collectAsState()
     val session by vm.session.collectAsState()
     var picking by remember { mutableStateOf(false) }
+    val everyone = session.everyone(roster)
     SectionCard(
         s.keepApartToday,
         modifier,
-        trailing = { TextButton(onClick = { picking = true }, enabled = roster.players.size >= 2) { Text(s.addPair) } },
+        trailing = { TextButton(onClick = { picking = true }, enabled = everyone.size >= 2) { Text(s.addPair) } },
     ) {
         if (session.extraKeepApart.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (pair in session.extraKeepApart) {
-                    val a = roster.player(pair.a)?.name ?: continue
-                    val b = roster.player(pair.b)?.name ?: continue
+                    val a = everyone.find { it.id == pair.a }?.name ?: continue
+                    val b = everyone.find { it.id == pair.b }?.name ?: continue
                     InputChip(
                         selected = false,
                         onClick = { vm.removeKeepApartToday(pair) },

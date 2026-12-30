@@ -52,7 +52,7 @@ object GroupImage {
         val small = Font(typeface, 12f)
         val title = Font(bold, 15f)
         val paint = Paint().apply { isAntiAlias = true }
-        val label = if (goal == Goal.BALANCED) "Team" else "Group"
+        val label = if (goal == Goal.BALANCED || grouping.firstHalf != null) "Team" else "Group"
 
         groups.forEachIndexed { i, group ->
             val x = GAP + (i % columns) * (CARD_W + GAP)

@@ -1,10 +1,13 @@
 package com.robert.courtcompanion.data
 
+import com.robert.courtcompanion.game.GamePlan
+import com.robert.courtcompanion.game.GameRequest
 import com.robert.courtcompanion.grouping.GroupRequest
 import com.robert.courtcompanion.model.KeepApart
 import com.robert.courtcompanion.model.Language
 import com.robert.courtcompanion.model.MAX_SKILL
 import com.robert.courtcompanion.model.MIN_SKILL
+import com.robert.courtcompanion.model.Player
 import com.robert.courtcompanion.model.Roster
 import com.robert.courtcompanion.model.newId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,25 +21,40 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 
+/** What the home screen sets up: groups at practice, or playing time in a game. */
+@Serializable
+enum class Mode { PRACTICE, GAME }
+
 /** App preferences, kept across practices. */
 @Serializable
 data class AppSettings(
     val language: Language = Language.EN,
     /** The last request, so the next practice starts from it. */
     val request: GroupRequest = GroupRequest(),
+    val mode: Mode = Mode.PRACTICE,
+    /** The last game setup, so the next game starts from it. */
+    val game: GameRequest = GameRequest(),
 )
 
-/** Today's practice: who is missing, one-off keep-apart pairs and the rounds generated so far. Reset every day. */
+/** Today's practice: who is missing, guest players, one-off keep-apart pairs and the rounds generated so far. Reset every day. */
 @Serializable
 data class PracticeSession(
     val date: String = today().toString(),
-    /** Ids of players who are not here. Everyone else in the roster counts as present. */
+    /** Ids of players who are not here. Everyone else in the roster, and every other guest, counts as present. */
     val absent: Set<String> = emptySet(),
+    /** Players who are only here today, e.g. from another team. They are never added to the roster. */
+    val guests: List<Player> = emptyList(),
     /** Keep-apart pairs for today only, on top of the roster's saved ones. */
     val extraKeepApart: List<KeepApart> = emptyList(),
     /** Every generated round today, each a list of groups of player ids; used to mix partners. */
     val rounds: List<List<List<String>>> = emptyList(),
-)
+) {
+    /** The team's players and today's guests, whether they are here or not. */
+    fun everyone(roster: Roster): List<Player> = roster.players + guests
+
+    /** The players who are here today, guests included. */
+    fun present(roster: Roster): List<Player> = everyone(roster).filter { it.id !in absent }
+}
 
 /** Today's date in the device's time zone. */
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
@@ -61,6 +79,7 @@ class AppRepository(private val store: TextStore, private val today: () -> Local
     private val rosterFile = "roster.json"
     private val settingsFile = "settings.json"
     private val sessionFile = "session.json"
+    private val gameFile = "game.json"
 
     private val _roster = MutableStateFlow(read(rosterFile, Roster.serializer())?.let(RosterJson::normalize) ?: Roster())
     val roster: StateFlow<Roster> = _roster.asStateFlow()
@@ -72,6 +91,16 @@ class AppRepository(private val store: TextStore, private val today: () -> Local
         read(sessionFile, PracticeSession.serializer())?.takeIf { it.date == today().toString() } ?: PracticeSession(today().toString()),
     )
     val session: StateFlow<PracticeSession> = _session.asStateFlow()
+
+    private val _gamePlan = MutableStateFlow(read(gameFile, GamePlan.serializer()))
+
+    /** The last game plan, kept (unlike the practice session) until a new one is made, so it survives restarts. */
+    val gamePlan: StateFlow<GamePlan?> = _gamePlan.asStateFlow()
+
+    fun saveGamePlan(plan: GamePlan): Unit = locked(this) {
+        write(gameFile, GamePlan.serializer(), plan)
+        _gamePlan.value = plan
+    }
 
     fun updateRoster(change: (Roster) -> Roster): Unit = locked(this) {
         val next = RosterJson.normalize(change(_roster.value))
