@@ -42,44 +42,52 @@ class GameViewModel(
         g.copy(pins = g.pins.filter { it.moment != moment } + ids.map { Pin(it, moment) })
     }
 
-    fun presentPlayers(): List<Player> {
-        val absent = session.value.absent
-        return roster.value.players.filter { it.id !in absent }
-    }
+    fun presentPlayers(): List<Player> = session.value.present(roster.value)
 
     /** Plans the game for the players who are here. Returns false if nobody is. */
     fun makePlan(): Boolean {
         repository.refreshDay()
         val players = presentPlayers()
         if (players.isEmpty()) return false
-        repository.saveGamePlan(GamePlanner.plan(players, settings.value.game, random))
+        save(GamePlanner.plan(players, settings.value.game, random), players)
         return true
     }
 
     /** Another plan as good as the current one (keeping what injuries fixed). */
     fun reroll() {
         val current = plan.value ?: return
-        repository.saveGamePlan(GamePlanner.reroll(current, roster.value.players, random))
+        val players = known(current)
+        save(GamePlanner.reroll(current, players, random), players)
     }
 
     /** [id] can't play from segment [from] on: keep the plan before it and share the rest among the others. */
     fun playerOut(id: String, from: Int) {
         val current = plan.value ?: return
         val outFrom = current.outFrom + (id to from)
-        repository.saveGamePlan(GamePlanner.replan(current, roster.value.players, outFrom, from, random))
+        val players = known(current)
+        save(GamePlanner.replan(current, players, outFrom, from, random), players)
     }
 
     /** [id] can play again from segment [from] on. */
     fun playerBack(id: String, from: Int) {
         val current = plan.value ?: return
         val start = maxOf(from, current.outFrom[id] ?: from)
-        repository.saveGamePlan(GamePlanner.replan(current, roster.value.players, current.outFrom - id, start, random))
+        val players = known(current)
+        save(GamePlanner.replan(current, players, current.outFrom - id, start, random), players)
     }
 
+    /** Everyone who can be in [plan]; today's version of a guest wins over the one stored in the plan. */
+    private fun known(plan: GamePlan): List<Player> = plan.guests + session.value.everyone(roster.value)
+
+    /** Stores [plan] together with those of its [players] who aren't in the roster. */
+    private fun save(plan: GamePlan, players: List<Player>) = repository.saveGamePlan(
+        plan.copy(guests = plan.players(players).filter { roster.value.player(it.id) == null }),
+    )
+
     companion object {
-        /** The players of [plan], by id, including ones since deleted from the roster (shown by id). */
+        /** The players of [plan], by id, looked up in [players] and the plan's guests; ones since deleted are named "?". */
         fun names(plan: GamePlan, players: List<Player>): Map<String, Player> {
-            val byId = players.associateBy { it.id }
+            val byId = (plan.guests + players).associateBy { it.id }
             return plan.playerIds.associateWith { byId[it] ?: Player(id = it, name = "?") }
         }
     }

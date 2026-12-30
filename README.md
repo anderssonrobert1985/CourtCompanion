@@ -11,6 +11,9 @@ divisions through the built-in MCP server and command line tool.
 
 - **Attendance**: everyone starts as present; tap the few who are missing. Attendance is kept for the rest of the
   day, so the next round is one tap away.
+- **Guests**: *Add guest for today* under the attendance adds a player from another team, with name, skill and types,
+  for today only. Guests are divided, kept apart and planned like everyone else, but are never added to the player
+  list or the exported file, and are gone the next day (or after *Start over*).
 - **Divide** into groups of *N* players or into *N* groups. When the players don't divide evenly, choose
   *One smaller group* (19 in groups of 4: 4·4·4·4·3) or *Bigger groups* (5·5·5·4). The resulting sizes are shown
   above the Generate button.

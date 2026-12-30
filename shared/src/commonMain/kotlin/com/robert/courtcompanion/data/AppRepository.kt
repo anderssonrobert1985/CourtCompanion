@@ -7,6 +7,7 @@ import com.robert.courtcompanion.model.KeepApart
 import com.robert.courtcompanion.model.Language
 import com.robert.courtcompanion.model.MAX_SKILL
 import com.robert.courtcompanion.model.MIN_SKILL
+import com.robert.courtcompanion.model.Player
 import com.robert.courtcompanion.model.Roster
 import com.robert.courtcompanion.model.newId
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,17 +36,25 @@ data class AppSettings(
     val game: GameRequest = GameRequest(),
 )
 
-/** Today's practice: who is missing, one-off keep-apart pairs and the rounds generated so far. Reset every day. */
+/** Today's practice: who is missing, guest players, one-off keep-apart pairs and the rounds generated so far. Reset every day. */
 @Serializable
 data class PracticeSession(
     val date: String = today().toString(),
-    /** Ids of players who are not here. Everyone else in the roster counts as present. */
+    /** Ids of players who are not here. Everyone else in the roster, and every other guest, counts as present. */
     val absent: Set<String> = emptySet(),
+    /** Players who are only here today, e.g. from another team. They are never added to the roster. */
+    val guests: List<Player> = emptyList(),
     /** Keep-apart pairs for today only, on top of the roster's saved ones. */
     val extraKeepApart: List<KeepApart> = emptyList(),
     /** Every generated round today, each a list of groups of player ids; used to mix partners. */
     val rounds: List<List<List<String>>> = emptyList(),
-)
+) {
+    /** The team's players and today's guests, whether they are here or not. */
+    fun everyone(roster: Roster): List<Player> = roster.players + guests
+
+    /** The players who are here today, guests included. */
+    fun present(roster: Roster): List<Player> = everyone(roster).filter { it.id !in absent }
+}
 
 /** Today's date in the device's time zone. */
 fun today(): LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault())

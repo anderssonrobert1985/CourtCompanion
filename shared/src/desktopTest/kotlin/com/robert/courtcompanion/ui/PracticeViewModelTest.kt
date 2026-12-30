@@ -50,6 +50,49 @@ class PracticeViewModelTest {
     }
 
     @Test
+    fun guestsAreDividedButNeverJoinTheRoster() {
+        vm.saveGuest(Player(id = "g", name = "Guest", skill = 5))
+        assertTrue(vm.generate())
+        assertTrue("g" in vm.result.value!!.groups.flatten().map { it.id })
+        assertEquals(9, repo.roster.value.players.size)
+
+        vm.saveGuest(Player(id = "g", name = "Guest", skill = 2))
+        assertEquals(2, repo.session.value.guests.single().skill)
+
+        vm.setAllPresent(false)
+        assertEquals(emptyList<Player>(), vm.presentPlayers())
+        vm.setAllPresent(true)
+        vm.togglePresent("g")
+        assertEquals(9, vm.presentPlayers().size)
+
+        vm.addKeepApartToday("g", "p1")
+        vm.removeGuest("g")
+        assertEquals(emptyList<Player>(), repo.session.value.guests)
+        assertEquals(emptySet<String>(), repo.session.value.absent)
+        assertEquals(0, repo.session.value.extraKeepApart.size)
+
+        vm.saveGuest(Player(id = "h", name = "Other"))
+        vm.resetToday()
+        assertEquals(emptyList<Player>(), repo.session.value.guests)
+    }
+
+    @Test
+    fun aGamePlanKeepsItsGuestsAfterTheyLeaveTheSession() {
+        val game = GameViewModel(repo, Random(7))
+        vm.saveGuest(Player(id = "g", name = "Guest", skill = 5))
+        assertTrue(game.makePlan())
+        vm.removeGuest("g")
+
+        game.reroll()
+        game.playerOut("p0", 3)
+        game.playerBack("p0", 5)
+        val plan = repo.gamePlan.value!!
+        assertTrue("g" in plan.playerIds)
+        assertTrue(plan.secondsPlayed("g") > 0)
+        assertEquals("Guest", GameViewModel.names(plan, repo.roster.value.players)["g"]!!.name)
+    }
+
+    @Test
     fun rosterEditsKeepTagsAndPairsConsistent() {
         repo.updateRoster { RosterEdits.addKeepApart(it, "p1", "p2") }
         repo.updateRoster { RosterEdits.savePlayer(it, it.player("p1")!!.copy(tags = setOf("Quick"))) }

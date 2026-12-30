@@ -59,6 +59,8 @@ data class GamePlan(
     val lineups: List<List<String>>,
     /** Players who can't play any more (injured, fouled out), with the first segment they miss. */
     val outFrom: Map<String, Int> = emptyMap(),
+    /** The guests in this game. They aren't in the roster, and the plan outlives the day they were added for. */
+    val guests: List<Player> = emptyList(),
 ) {
     fun secondsPlayed(id: String): Int = segments.indices.sumOf { if (id in lineups[it]) segments[it].seconds else 0 }
 

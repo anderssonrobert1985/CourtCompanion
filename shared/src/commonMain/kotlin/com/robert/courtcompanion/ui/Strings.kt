@@ -25,6 +25,9 @@ open class Strings {
     open val everyoneHere = "Everyone is here"
     open val noPlayersYet = "No players yet. Add your team under Players, or import a player file in Settings."
     open val addPlayers = "Add players"
+    open val addGuest = "Add guest for today"
+    open val editGuest = "Edit guest"
+    open val guestHelp = "Only here today, e.g. from another team. Not added to your player list."
     open val divideInto = "Divide"
     open val groupsOf = "Groups of"
     open val numberOfGroups = "Number of groups"
@@ -145,7 +148,7 @@ open class Strings {
     open val today = "Today's practice"
     open fun roundsToday(n: Int) = if (n == 0) "No rounds yet today" else "$n round${if (n == 1) "" else "s"} so far today"
     open val resetToday = "Start over"
-    open val resetTodayHelp = "Forget today's rounds and mark everyone as present."
+    open val resetTodayHelp = "Forget today's rounds and guests, and mark everyone as present."
 
     companion object {
         fun of(language: Language): Strings = when (language) {
@@ -178,6 +181,9 @@ object Swedish : Strings() {
     override val everyoneHere = "Alla är här"
     override val noPlayersYet = "Inga spelare än. Lägg till laget under Spelare, eller importera en spelarfil i Inställningar."
     override val addPlayers = "Lägg till spelare"
+    override val addGuest = "Lägg till gäst för i dag"
+    override val editGuest = "Ändra gäst"
+    override val guestHelp = "Är bara med i dag, t.ex. från ett annat lag. Läggs inte till i din spelarlista."
     override val divideInto = "Dela upp"
     override val groupsOf = "Grupper om"
     override val numberOfGroups = "Antal grupper"
@@ -293,7 +299,7 @@ object Swedish : Strings() {
     override val today = "Dagens träning"
     override fun roundsToday(n: Int) = if (n == 0) "Inga omgångar än i dag" else "$n omgång${if (n == 1) "" else "ar"} hittills i dag"
     override val resetToday = "Börja om"
-    override val resetTodayHelp = "Glöm dagens omgångar och markera alla som närvarande."
+    override val resetTodayHelp = "Glöm dagens omgångar och gäster, och markera alla som närvarande."
 }
 
 val LocalStrings = staticCompositionLocalOf<Strings> { English }

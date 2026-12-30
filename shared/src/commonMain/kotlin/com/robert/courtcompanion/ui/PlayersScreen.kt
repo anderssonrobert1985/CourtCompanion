@@ -88,6 +88,11 @@ fun PlayersScreen(repository: AppRepository, onBack: () -> Unit) {
     var addingPair by remember { mutableStateOf(false) }
     fun edit(change: (Roster) -> Roster) = repository.updateRoster(change)
 
+    /** Renames ([new]) or removes (null) a type for today's guests too, who aren't in the roster. */
+    fun editGuestTag(old: String, new: String?) = repository.updateSession { session ->
+        session.copy(guests = session.guests.map { if (old in it.tags) it.copy(tags = it.tags - old + setOfNotNull(new)) else it })
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -167,9 +172,11 @@ fun PlayersScreen(repository: AppRepository, onBack: () -> Unit) {
     }
 
     editing?.let { player ->
+        val isNew = roster.players.none { it.id == player.id }
         PlayerDialog(
+            title = if (isNew) s.newPlayer else s.editPlayer,
             player = player,
-            isNew = roster.players.none { it.id == player.id },
+            isNew = isNew,
             tags = roster.tags,
             onSave = { p -> edit { RosterEdits.savePlayer(it, p) } },
             onDelete = { edit { RosterEdits.deletePlayer(it, player.id) } },
@@ -180,25 +187,28 @@ fun PlayersScreen(repository: AppRepository, onBack: () -> Unit) {
         TextInputDialog(s.addType, s.typeName, "", onSave = { name -> edit { RosterEdits.addTag(it, name) } }, onDismiss = { addingTag = false })
     }
     renamingTag?.let { old ->
-        TextInputDialog(s.renameType, s.typeName, old, onSave = { new -> edit { RosterEdits.renameTag(it, old, new) } }, onDismiss = { renamingTag = null })
+        TextInputDialog(s.renameType, s.typeName, old, onSave = { new -> edit { RosterEdits.renameTag(it, old, new) }; editGuestTag(old, new) }, onDismiss = { renamingTag = null })
     }
     deletingTag?.let { tag ->
-        ConfirmDialog(s.deleteTypeQuestion(tag), s.delete, onConfirm = { edit { RosterEdits.deleteTag(it, tag) } }, onDismiss = { deletingTag = null })
+        ConfirmDialog(s.deleteTypeQuestion(tag), s.delete, onConfirm = { edit { RosterEdits.deleteTag(it, tag) }; editGuestTag(tag, null) }, onDismiss = { deletingTag = null })
     }
     if (addingPair) {
         PickPairDialog(roster.players, onPicked = { a, b -> edit { RosterEdits.addKeepApart(it, a, b) } }, onDismiss = { addingPair = false })
     }
 }
 
+/** Name, skill and types of a player in the roster or a guest. [help] is shown above the fields. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerDialog(
+internal fun PlayerDialog(
+    title: String,
     player: Player,
     isNew: Boolean,
     tags: List<String>,
     onSave: (Player) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    help: String? = null,
 ) {
     val s = LocalStrings.current
     var name by remember { mutableStateOf(player.name) }
@@ -207,9 +217,12 @@ private fun PlayerDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) s.newPlayer else s.editPlayer) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (help != null) {
+                    Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 OutlinedTextField(name, { name = it }, label = { Text(s.name) }, singleLine = true)
                 Text(s.skill, style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

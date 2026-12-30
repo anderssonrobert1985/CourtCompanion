@@ -68,12 +68,13 @@ fun GameScreen(vm: GameViewModel, onBack: () -> Unit) {
     val s = LocalStrings.current
     val current by vm.plan.collectAsState()
     val roster by vm.roster.collectAsState()
+    val session by vm.session.collectAsState()
     val plan = current
     if (plan == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val players = GameViewModel.names(plan, roster.players)
+    val players = GameViewModel.names(plan, session.everyone(roster))
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var playerOut by remember { mutableStateOf(false) }

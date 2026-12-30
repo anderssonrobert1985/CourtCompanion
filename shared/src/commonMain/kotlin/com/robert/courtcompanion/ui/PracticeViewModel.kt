@@ -26,17 +26,27 @@ class PracticeViewModel(
     /** The last generated groups, shown on the result screen. */
     val result: StateFlow<Grouping?> = _result.asStateFlow()
 
-    fun presentPlayers(): List<Player> {
-        val absent = session.value.absent
-        return roster.value.players.filter { it.id !in absent }
-    }
+    fun presentPlayers(): List<Player> = session.value.present(roster.value)
 
     fun togglePresent(id: String) = repository.updateSession { s ->
         s.copy(absent = if (id in s.absent) s.absent - id else s.absent + id)
     }
 
     fun setAllPresent(present: Boolean) = repository.updateSession { s ->
-        s.copy(absent = if (present) emptySet() else roster.value.players.map { it.id }.toSet())
+        s.copy(absent = if (present) emptySet() else s.everyone(roster.value).map { it.id }.toSet())
+    }
+
+    /** Adds a guest for today, or changes one already added. */
+    fun saveGuest(guest: Player) = repository.updateSession { s ->
+        s.copy(guests = if (s.guests.any { it.id == guest.id }) s.guests.map { if (it.id == guest.id) guest else it } else s.guests + guest)
+    }
+
+    fun removeGuest(id: String) = repository.updateSession { s ->
+        s.copy(
+            guests = s.guests.filter { it.id != id },
+            absent = s.absent - id,
+            extraKeepApart = s.extraKeepApart.filter { !it.involves(id) },
+        )
     }
 
     fun updateRequest(change: (GroupRequest) -> GroupRequest) =
@@ -73,7 +83,7 @@ class PracticeViewModel(
     }
 
     fun resetToday() {
-        repository.updateSession { it.copy(absent = emptySet(), extraKeepApart = emptyList(), rounds = emptyList()) }
+        repository.updateSession { it.copy(absent = emptySet(), guests = emptyList(), extraKeepApart = emptyList(), rounds = emptyList()) }
         _result.value = null
     }
 
